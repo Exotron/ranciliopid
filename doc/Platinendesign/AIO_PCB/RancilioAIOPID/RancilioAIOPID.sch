@@ -255,10 +255,10 @@ Wire Wire Line
 	8750 4750 8750 5700
 Connection ~ 8750 4750
 $Comp
-L Connector_Generic:Conn_01x15 J5
+L Connector_Generic:Conn_01x15 J12
 U 1 1 6013E221
 P 3700 3900
-F 0 "J5" H 3618 2975 50  0000 C CNN
+F 0 "J12" H 3618 2975 50  0000 C CNN
 F 1 "Conn_01x15" H 3618 3066 50  0000 C CNN
 F 2 "" H 3700 3900 50  0001 C CNN
 F 3 "~" H 3700 3900 50  0001 C CNN
@@ -266,10 +266,10 @@ F 3 "~" H 3700 3900 50  0001 C CNN
 	-1   0    0    1   
 $EndComp
 $Comp
-L Connector_Generic:Conn_01x15 J6
+L Connector_Generic:Conn_01x15 J13
 U 1 1 6014CADA
 P 3350 3900
-F 0 "J6" H 3430 3942 50  0000 L CNN
+F 0 "J13" H 3430 3942 50  0000 L CNN
 F 1 "Conn_01x15" H 3430 3851 50  0000 L CNN
 F 2 "" H 3350 3900 50  0001 C CNN
 F 3 "~" H 3350 3900 50  0001 C CNN
@@ -506,10 +506,10 @@ Wire Wire Line
 Wire Wire Line
 	5050 3600 3900 3600
 $Comp
-L Transistor_BJT:BC337 Q1
+L Transistor_BJT:BC337 Q4
 U 1 1 60977BBB
 P 7850 2200
-F 0 "Q1" H 8041 2246 50  0000 L CNN
+F 0 "Q4" H 8041 2246 50  0000 L CNN
 F 1 "BC337" H 8041 2155 50  0000 L CNN
 F 2 "Package_TO_SOT_THT:TO-92_Inline" H 8050 2125 50  0001 L CIN
 F 3 "https://diotec.com/tl_files/diotec/files/pdf/datasheets/bc337.pdf" H 7850 2200 50  0001 L CNN
