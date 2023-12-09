@@ -18,12 +18,14 @@ enum BrewState {
     kBrewRunning = 40,
     kWaitBrew = 41,
     kBrewFinished = 42,
-    kWaitBrewOff = 43
+    kWaitBrewOff = 43,
+    kWaterFill = 50,
 };
 
 // Normal Brew
 BrewState brewcounter = kBrewIdle;
 int brewswitch = 0;
+int waterswitch = 0;
 int brewswitchTrigger = LOW;
 int buttonStateBrewTrigger;                     // the current reading from the input pin
 unsigned long lastDebounceTimeBrewTrigger = 0;  // the last time the output pin was toggled

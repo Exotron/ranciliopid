@@ -16,6 +16,7 @@ void checkbrewswitch() {
         #if (PIN_BREWSWITCH > 0)
             // Digital GIPO
             brewswitch = digitalRead(PIN_BREWSWITCH);
+            waterswitch = digitalRead(PIN_WATERSWITCH);
         #endif
     #endif
 
@@ -195,10 +196,14 @@ void brew() {
         unsigned long currentMillistemp = millis();
         checkbrewswitch();
 
-        if (brewswitch == LOW && brewcounter > kBrewIdle) {
+        if (brewswitch == LOW && waterswitch == LOW && brewcounter > kBrewIdle) {
             // abort function for state machine from every state
             debugPrintln("Brew stopped manually");
             brewcounter = kWaitBrewOff;
+        }
+
+        if (brewswitch == LOW && waterswitch == HIGH) {
+            brewcounter = kWaterFill;
         }
 
         if (brewcounter > kBrewIdle && brewcounter < kWaitBrewOff) {
@@ -289,7 +294,7 @@ void brew() {
                 break;
 
             case kWaitBrewOff:  // waiting for brewswitch off position
-                if (brewswitch == LOW) {
+                if (brewswitch == LOW && waterswitch == LOW) {
                     digitalWrite(PIN_VALVE, relayOFF);
                     digitalWrite(PIN_PUMP, relayOFF);
 
@@ -300,6 +305,15 @@ void brew() {
                     timeBrewed = 0;
                 }
 
+                break;
+
+            case kWaterFill:
+                if (waterswitch == HIGH) {
+                    digitalWrite(PIN_VALVE, relayOFF);
+                    digitalWrite(PIN_PUMP, relayON);
+                    brewcounter = kWaitBrewOff;
+                }
+                
                 break;
         }
     }

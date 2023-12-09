@@ -2020,9 +2020,11 @@ void setup() {
     pinMode(PIN_VALVE, OUTPUT);
     pinMode(PIN_PUMP, OUTPUT);
     pinMode(PIN_HEATER, OUTPUT);
+    pinMode(PIN_MAIN, OUTPUT);
     digitalWrite(PIN_VALVE, relayOFF);
     digitalWrite(PIN_PUMP, relayOFF);
     digitalWrite(PIN_HEATER, LOW);
+    digitalWrite(PIN_MAIN, LOW);
 
     // IF POWERSWITCH is connected
     if (POWERSWITCHTYPE > 0) {
@@ -2034,6 +2036,10 @@ void setup() {
         pinMode(PIN_STEAMSWITCH, INPUT_PULLDOWN);
     }
 
+    // IF WATERSWITCH is connected
+    if (WATERSWITCHTYPE > 0) {      
+        pinMode(PIN_WATERSWITCH,INPUT_PULLDOWN);
+    }
     // IF Voltage sensor selected
     if (BREWDETECTION == 3) {
         pinMode(PIN_BREWSWITCH, PINMODEVOLTAGESENSOR);
@@ -2045,6 +2051,8 @@ void setup() {
     if (TEMP_LED) {
         pinMode(PIN_STATUSLED, OUTPUT);
     }
+
+
 
     #if OLED_DISPLAY != 0
         u8g2.setI2CAddress(oled_i2c * 2);
@@ -2199,6 +2207,12 @@ void looppid() {
     refreshTemp();        // update temperature values
     testEmergencyStop();  // test if temp is too high
     bPID.Compute();       // the variable pidOutput now has new values from PID (will be written to heater pin in ISR.cpp)
+
+    if(pidON == 0) {
+        digitalWrite(PIN_MAIN, LOW);
+    } else {
+        digitalWrite(PIN_MAIN, HIGH);
+    }
 
     if ((millis() - lastTempEvent) > tempEventInterval) {
         //send temperatures to website endpoint

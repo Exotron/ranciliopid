@@ -15,6 +15,7 @@
 #define PIN_POWERSWITCH 39
 #define PIN_BREWSWITCH 34
 #define PIN_STEAMSWITCH 35
+#define PIN_WATERSWITCH 34      //TODO Pin is wrong!
 
 #define PIN_ROTARY_DT 3         // Rotary encoder data pin
 #define PIN_ROTARY_CLK 4        // Rotary encoder clock pin
@@ -38,6 +39,7 @@
 #define PIN_VALVE 17
 #define PIN_PUMP 27
 #define PIN_HEATER 2
+#define PIN_MAIN 26             //TODO Pin is wrong!
 
 // LEDs
 #define PIN_STATUSLED 26
