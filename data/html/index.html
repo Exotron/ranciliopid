@@ -55,6 +55,62 @@
                 </div>
             </div>
 
+            <section class="card mb-5 shadow-sm" aria-labelledby="bookoo-title" id="bookoo">
+                <div class="card-body bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <h5 id="bookoo-title" class="mb-0">BOOKOO Themis Ultra</h5>
+                    <span class="badge" :class="scale.weight != null ? 'bg-success' : 'bg-secondary'">
+                        {{ !scale.live ? 'No data' : !scale.goal ? 'Time only' : scale.weight == null ? 'Searching' : 'Connected' }}
+                    </span>
+                </div>
+                <div class="card-body">
+                    <div class="row mb-3">
+                        <div class="col">Weight<br><strong class="fs-4">{{ scale.weight == null ? '—' : (scale.weight / 100).toFixed(1) }} g</strong></div>
+                        <div class="col">Target<br><strong class="fs-4">{{ scale.goal ? scale.goal / 100 + ' g' : '—' }}</strong></div>
+                        <div class="col">Timer<br><strong class="fs-4">{{ scale.live ? (scale.ms / 1000).toFixed(1) : '—' }} s</strong></div>
+                    </div>
+                    <p class="fw-semibold" role="status">{{ scale.status }}</p>
+                    <p v-if="scale.retry" class="alert alert-warning" role="alert">
+                        Switch off and on within {{ Math.ceil(scale.retry / 1000) }} s to brew without confirmed tare.
+                    </p>
+                    <p v-else-if="scale.manual && scale.weight == null" class="alert alert-warning" role="alert">
+                        Manual brew. Switch off to stop. Weight stop resumes when readings return.
+                    </p>
+                    <p v-else-if="scale.active && scale.status !== 'Taring' && scale.goal && scale.weight == null" class="alert alert-warning" role="alert">
+                        Scale signal lost. Brewing continues until the time limit or manual stop. Weight control resumes with fresh data.
+                    </p>
+                    <p v-else-if="scale.active && scale.goal && scale.ms > 1800 && !scale.clock" class="text-danger">
+                        Scale timer not running. Check manual timing mode.
+                    </p>
+                    <form @submit.prevent="saveScale">
+                        <fieldset :disabled="!scale.live || scale.active || savingScale">
+                            <div class="form-check form-switch mb-2">
+                                <input id="weight-mode" class="form-check-input" type="checkbox" v-model="byWeight">
+                                <label for="weight-mode" class="form-check-label">Stop at target weight</label>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 align-items-end">
+                                <div style="max-width: 11rem">
+                                    <label for="target-grams" class="form-label">Target weight</label>
+                                    <div class="input-group">
+                                        <input id="target-grams" aria-label="Target weight in grams" class="form-control" type="number" step="0.1" min="1" max="500" required v-model.number="grams" :disabled="!byWeight">
+                                        <span class="input-group-text">g</span>
+                                    </div>
+                                </div>
+                                <div style="max-width: 11rem">
+                                    <label for="retry-seconds" class="form-label">Retry window (1–30 s)</label>
+                                    <div class="input-group">
+                                        <input id="retry-seconds" class="form-control" type="number" step="1" min="1" max="30" required v-model.number="retrySeconds">
+                                        <span class="input-group-text">s</span>
+                                    </div>
+                                </div>
+                                <button class="btn btn-primary" type="submit">Save</button>
+                            </div>
+                        </fieldset>
+                        <small role="status">{{ scaleMessage }}</small>
+                    </form>
+                    <p class="small text-muted mt-2 mb-0">Use manual timing mode. Place the cup before starting. The machine tares it automatically. The timer starts after preinfusion and its pause. All drops count. If the scale is unavailable, switch off and on again within the retry window for manual brewing. If readings stop, Brew Time still limits the extraction.</p>
+                </div>
+            </section>
+
             <div class="card card-accent-dark mb-5 pb-0 shadow-sm rounded">
                 <div class="card-body bg-light pb-1 rounded">
                     <h5 class="card-title">
@@ -105,6 +161,27 @@
                 </div>
             </div>
 
+            <section class="card card-accent-dark mb-5 shadow-sm rounded" aria-labelledby="gpio-title">
+                <div class="card-body bg-light pb-1 rounded d-flex justify-content-between align-items-baseline">
+                    <h5 class="card-title" id="gpio-title">GPIO diagnostics</h5>
+                    <small id="gpio-status" role="status">Waiting for data…</small>
+                </div>
+                <div class="card-body">
+                    <table class="table table-sm align-middle">
+                        <thead>
+                            <tr><th>Output</th><th>GPIO</th><th>Level</th><th>State</th></tr>
+                        </thead>
+                        <tbody id="gpio-outputs">
+                            <tr v-for="(label, key) in {heater: 'Heater', pump: 'Pump', valve: 'Solenoid valve'}" :key="key" :data-output="key">
+                                <th scope="row">{{label}}</th>
+                                <td>—</td><td>—</td><td><span class="badge bg-secondary">—</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <small class="text-muted">Sampled GPIO signals only. Short pulses can be missed. These readings do not confirm that the devices are operating.</small>
+                </div>
+            </section>
+
             <div class="card card-accent-dark mb-5 shadow-sm rounded">
                 <div class="card-body bg-light pb-1 rounded">
                     <h5 class="card-title">
@@ -133,10 +210,10 @@
             </div>
             <script>
                 if (window.appCreated == true) {
-                    import('/js/temp.js?v=1')
+                    import('/js/temp.js?v=3')
                 } else {
                     window.addEventListener('appCreated', () => {
-                        import('/js/temp.js?v=1')
+                        import('/js/temp.js?v=3')
                     })
                 }
             </script>

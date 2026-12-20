@@ -3,6 +3,7 @@ const appCreatedEvent = new Event('appCreated')
 const vueApp = Vue.createApp({
     data() {
         return {
+            scale: {}, byWeight: false, grams: 36, retrySeconds: 5, savingScale: false, scaleMessage: '',
             parameters: [],
             parametersHelpTexts: [],
             isPostingForm: false,
@@ -10,6 +11,22 @@ const vueApp = Vue.createApp({
         }
     },
     methods: {
+        async saveScale() {
+            this.savingScale = true
+            this.scaleMessage = ''
+            try {
+                const goal = this.byWeight ? Math.round(this.grams * 100) : 0
+                const response = await fetch('/bookoo', {
+                    method: 'POST', body: new URLSearchParams({goal, retrySeconds: this.retrySeconds})
+                })
+                this.scaleMessage = response.ok ? 'Saved' : response.status === 409
+                    ? 'Release the brew switch before saving.' : 'Could not save target.'
+            } catch {
+                this.scaleMessage = 'Connection lost. Check the saved target.'
+            } finally {
+                this.savingScale = false
+            }
+        },
         fetchParameters() {
             fetch("/parameters")
                 .then(response => response.json())
@@ -80,6 +97,21 @@ const vueApp = Vue.createApp({
     },
     mounted() {
         this.fetchParameters()
+        if (document.getElementById('bookoo')) {
+            let lastGoal, lastRetry
+            window.addEventListener('scaleUpdate', ({detail}) => {
+                if (detail && detail.retrySeconds !== lastRetry) {
+                    lastRetry = detail.retrySeconds
+                    this.retrySeconds = lastRetry
+                }
+                if (detail && detail.goal !== lastGoal) {
+                    lastGoal = detail.goal
+                    this.byWeight = lastGoal > 0
+                    if (lastGoal) this.grams = lastGoal / 100
+                }
+                this.scale = detail ? {...detail, live: true} : {status: 'Connection lost'}
+            })
+        }
     }
 })
 

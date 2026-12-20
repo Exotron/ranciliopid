@@ -55,6 +55,65 @@ static float tempHistory[3][HISTORY_LENGTH] = {0};
 int historyCurrentIndex = 0;
 int historyValueCount = 0;
 
+// Sample in the main loop, never in the heater timer interrupt.
+void sendGpioEvent(int relayActiveLevel) {
+    static uint32_t lastSample = 0;
+    static uint32_t lastSent = 0;
+    static int previous = -1;
+    const uint32_t now = millis();
+    if (now - lastSample < 50) return;
+    lastSample = now;
+    if (!events.count()) return;
+
+    const int heater = digitalRead(PIN_HEATER);
+    const int pump = digitalRead(PIN_PUMP);
+    const int valve = digitalRead(PIN_VALVE);
+    const int levels = heater | (pump << 1) | (valve << 2);
+    // Repeat unchanged states so new clients and stale displays recover.
+    if (levels == previous && now - lastSent < 1000) return;
+    previous = levels;
+    lastSent = now;
+
+    StaticJsonDocument<JSON_OBJECT_SIZE(3) * 4> doc;
+    auto addOutput = [&](const char *name, int pin, int level, int activeLevel) {
+        JsonObject output = doc.createNestedObject(name);
+        output["pin"] = pin;
+        output["high"] = level == HIGH;
+        output["on"] = level == activeLevel;
+    };
+    addOutput("heater", PIN_HEATER, heater, HIGH);
+    addOutput("pump", PIN_PUMP, pump, relayActiveLevel);
+    addOutput("valve", PIN_VALVE, valve, relayActiveLevel);
+    char payload[256];
+    serializeJson(doc, payload);
+    events.send(payload, "gpio", now);
+}
+
+void sendBookooEvent() {
+    static uint32_t last = 0;
+    if (millis() - last < 200) return;
+    last = millis();
+    if (!events.count()) return;
+    const auto r = Bookoo::read();
+    const auto now = millis();
+    StaticJsonDocument<256> doc;
+    const int goal = Bookoo::goal();
+    doc["goal"] = goal > 0 ? goal : 0;
+    doc["active"] = shot.active || shot.taring;
+    doc["retry"] = shot.retryLeft(now);
+    doc["retrySeconds"] = Bookoo::retrySeconds();
+    doc["manual"] = shot.active && shot.manual;
+    doc["status"] = goal < 0 ? "Storage error" : shot.status;
+    doc["ms"] = shot.time(now);
+    if (r.fresh(now)) {
+        doc["weight"] = r.grams100 - (shot.active ? shot.baseline : 0);
+        doc["clock"] = r.timerMs;
+    }
+    char payload[240];
+    serializeJson(doc, payload);
+    events.send(payload, "bookoo", now);
+}
+
 void serverSetup();
 void setEepromWriteFcn(int (*fcnPtr)(void));
 
@@ -234,6 +293,30 @@ String staticProcessor(const String& var) {
 
 void serverSetup() {
     // set up dynamic routes (endpoints)
+
+    server.on("/bookoo", HTTP_POST, [](AsyncWebServerRequest *request) {
+        if (brewcounter != kBrewIdle || backflushState != 10) {
+            request->send(409);
+            return;
+        }
+        // Integer hundredths of a gram. Zero explicitly selects timed brewing.
+        String value = request->arg("goal");
+        int n = value.toInt();
+        if (value.length() > 5 || value != String(n) || (n && (n < 100 || n > 50000))) {
+            request->send(400);
+            return;
+        }
+        int seconds = Bookoo::retrySeconds();
+        if (request->hasArg("retrySeconds")) {
+            String input = request->arg("retrySeconds");
+            seconds = input.toInt();
+            if (input != String(seconds) || !Bookoo::validRetry(seconds)) {
+                request->send(400);
+                return;
+            }
+        }
+        request->send(Bookoo::save(n, seconds) ? 200 : 503);
+    });
 
     server.on("/toggleSteam", HTTP_POST, [](AsyncWebServerRequest *request) {
         int steam = flipUintValue(steamON);

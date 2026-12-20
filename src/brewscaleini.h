@@ -10,6 +10,7 @@
 
 
 enum BrewState {
+    kWaitTare = 9, // Below idle so brew detection and PID timing stay inactive.
     kBrewIdle = 10,
     kPreinfusion = 20,
     kWaitPreinfusion = 21,

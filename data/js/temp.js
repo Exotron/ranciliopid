@@ -357,6 +357,37 @@ function getTimeseries() {
 if (!!window.EventSource) {
     var source = new EventSource('/events')
 
+    let scaleTimeout
+    function updateScale(detail) {
+        clearTimeout(scaleTimeout)
+        window.dispatchEvent(new CustomEvent('scaleUpdate', {detail}))
+        if (detail) scaleTimeout = setTimeout(() => updateScale(null), 2000)
+    }
+    source.addEventListener('bookoo', event => updateScale(JSON.parse(event.data)))
+    source.addEventListener('error', () => updateScale(null))
+
+    const rows = document.querySelectorAll('#gpio-outputs tr')
+    const status = document.getElementById('gpio-status')
+    let gpioTimeout
+
+    function showOutputs(outputs) {
+        clearTimeout(gpioTimeout)
+        status.textContent = outputs ? 'Live' : 'No live data'
+        for (const row of rows) {
+            const output = outputs?.[row.dataset.output]
+            const badge = row.cells[3].firstElementChild
+            row.cells[1].textContent = output ? output.pin : '—'
+            row.cells[2].textContent = output ? (output.high ? 'HIGH' : 'LOW') : '—'
+            badge.textContent = output ? (output.on ? 'ON' : 'OFF') : '—'
+            badge.className = output?.on ? 'badge bg-success' : 'badge bg-secondary'
+        }
+        if (outputs) gpioTimeout = setTimeout(() => showOutputs(null), 3000)
+    }
+
+    source.addEventListener('gpio', event => showOutputs(JSON.parse(event.data)))
+    source.addEventListener('error', () => showOutputs(null))
+    gpioTimeout = setTimeout(() => showOutputs(null), 3000)
+
     source.addEventListener(
         'open',
         function (e) {

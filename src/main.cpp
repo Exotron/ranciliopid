@@ -37,6 +37,10 @@
 #include "defaults.h"
 #include <os.h>
 
+#if BREWMODE == 2 || ONLYPIDSCALE || PRESSURESENSOR
+    #error This board uses the former scale and pressure pins for relays and the power button. Assign separate pins first.
+#endif
+
 hw_timer_t *timer = NULL;
 
 
@@ -258,6 +262,8 @@ bool movingAverageInitialized = false;  // flag set when average filter is initi
 
 // Brewing, 1 = Normal Preinfusion , 2 = Scale & Shottimer = 2
 #include "brewscaleini.h"
+#include "Bookoo.h"
+Bookoo::Shot shot;
 
 // Sensor check
 boolean sensorError = false;
@@ -1944,6 +1950,7 @@ void setup() {
     };
     // when adding parameters, set EDITABLE_VARS_LEN to max of .position
 
+    #if MQTT
     // Editable values reported to MQTT
     mqttVars["pidON"] = []{ return &editableVars.at("PID_ON"); };
     mqttVars["brewSetpoint"] = []{ return &editableVars.at("BREW_SETPOINT"); };
@@ -1992,6 +1999,7 @@ void setup() {
     mqttSensors["currentKi"] = []{ return bPID.GetKi(); };
     mqttSensors["currentKd"] = []{ return bPID.GetKd(); };
     mqttSensors["machineState"] = []{ return machineState; };
+    #endif
 
     Serial.begin(115200);
 
@@ -2028,24 +2036,24 @@ void setup() {
 
     // IF POWERSWITCH is connected
     if (POWERSWITCHTYPE > 0) {
-        pinMode(PIN_POWERSWITCH, INPUT_PULLDOWN);
+        pinMode(PIN_POWERSWITCH, INPUT);
     }
 
     // IF STEAMSWITCH is connected
     if (STEAMSWITCHTYPE > 0) {
-        pinMode(PIN_STEAMSWITCH, INPUT_PULLDOWN);
+        pinMode(PIN_STEAMSWITCH, INPUT);
     }
 
     // IF WATERSWITCH is connected
-    if (WATERSWITCHTYPE > 0) {      
-        pinMode(PIN_WATERSWITCH,INPUT_PULLDOWN);
+    if (WATERSWITCHTYPE > 0) {
+        pinMode(PIN_WATERSWITCH, INPUT);
     }
     // IF Voltage sensor selected
     if (BREWDETECTION == 3) {
         pinMode(PIN_BREWSWITCH, PINMODEVOLTAGESENSOR);
     }
     else {
-        pinMode(PIN_BREWSWITCH, INPUT_PULLDOWN);
+        pinMode(PIN_BREWSWITCH, INPUT);
     }
 
     if (TEMP_LED) {
@@ -2142,6 +2150,7 @@ void setup() {
         previousMillisPressure = currentTime;
     #endif
 
+    Bookoo::setup();
     setupDone = true;
 
     enableTimer1();
@@ -2154,6 +2163,8 @@ void setup() {
 
 void loop() {
     looppid();
+    sendGpioEvent(relayON);
+    sendBookooEvent();
 
     if (TEMP_LED) {
         loopLED();
@@ -2186,7 +2197,7 @@ void looppid() {
             }
         }
 
-        ArduinoOTA.handle();  // For OTA
+        if (brewcounter == kBrewIdle && backflushState == 10) ArduinoOTA.handle();
 
         // Disable interrupt if OTA is starting, otherwise it will not work
         ArduinoOTA.onStart([]() {
@@ -2200,7 +2211,7 @@ void looppid() {
         ArduinoOTA.onEnd([]() { enableTimer1(); });
 
         wifiReconnects = 0;  // reset wifi reconnects if connected
-    } else {
+    } else if (brewcounter == kBrewIdle && backflushState == 10) {
         checkWifi();
     }
 

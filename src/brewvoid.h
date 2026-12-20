@@ -191,18 +191,47 @@ void backflush() {
 /**
  * @brief PreInfusion, Brew Normal
  */
+static void startExtractionCycle() {
+    startingTime = millis();
+    shot.infusion = preinfusion * 1000;
+    shot.pause = preinfusionpause * 1000;
+    totalBrewTime = shot.limit + shot.infusion + shot.pause;
+    if (shot.infusion && shot.pause) {
+        if (shot.target) Bookoo::prepareTimer();
+        brewcounter = kPreinfusion;
+    } else {
+        brewcounter = kBrewRunning;
+    }
+    coldstart = false;
+}
+
 void brew() {
     if (OnlyPID == 0) {
         unsigned long currentMillistemp = millis();
         checkbrewswitch();
 
-        if (brewswitch == LOW && waterswitch == LOW && brewcounter > kBrewIdle) {
-            // abort function for state machine from every state
-            debugPrintln("Brew stopped manually");
-            brewcounter = kWaitBrewOff;
+        const bool fault = emergencyStop || sensorError;
+        if (fault || backflushON || waterswitch || !shot.retryLeft(currentMillistemp)) {
+            shot.retry = false;
+        }
+        if (shot.active) {
+            const auto reading = Bookoo::read();
+            const auto now = millis();
+            const char *reason = fault ? "Safety stop" : brewswitch == LOW ? "Manual stop" :
+                shot.stopReason(reading, now);
+            if (reason) {
+                digitalWrite(PIN_PUMP, relayOFF);
+                digitalWrite(PIN_VALVE, relayOFF);
+                if (shot.running && shot.target) Bookoo::timer(false);
+                shot.finish(now, reason);
+                lastbrewTime = shot.elapsed;
+                timeBrewed = 0;
+                brewcounter = kWaitBrewOff;
+            }
         }
 
-        if (brewswitch == LOW && waterswitch == HIGH) {
+        // A stopped extraction may only rearm after both switches are off.
+        if (brewcounter == kBrewIdle && brewswitch == LOW && waterswitch == HIGH) {
             brewcounter = kWaterFill;
         }
 
@@ -215,27 +244,39 @@ void brew() {
             brewswitchWasOFF = true;
         }
 
-        totalBrewTime = (preinfusion * 1000) + (preinfusionpause * 1000) +
-            (brewtime * 1000);  // running every cycle, in case changes are done during brew
-
         // state machine for brew
         switch (brewcounter) {
             case kBrewIdle: // waiting step for brew switch turning on
                 if (brewswitch == HIGH && backflushState == 10 && backflushON == 0 && brewswitchWasOFF) {
-                    startingTime = millis();
-
-                    if (preinfusionpause == 0 || preinfusion == 0) {
-                        brewcounter = kBrewRunning;
-                    } else {
-                        brewcounter = kPreinfusion;
+                    if (fault || waterswitch) {
+                        shot.status = "Start blocked";
+                        brewcounter = kWaitBrewOff;
+                        break;
                     }
-
-                    coldstart = false;  // force reset coldstart if shot is pulled
+                    auto reading = Bookoo::read();
+                    shot.begin(Bookoo::goal(), reading, millis(), brewtime * 1000);
+                    if (shot.active) startExtractionCycle();
+                    else brewcounter = shot.taring ? kWaitTare : kWaitBrewOff;
                 } else {
                     backflush();
                 }
 
                 break;
+
+            case kWaitTare: {
+                if (fault || backflushON || waterswitch || brewswitch == LOW) {
+                    Bookoo::cancelTare();
+                    shot.taring = false;
+                    shot.status = "Tare cancelled";
+                    brewcounter = kWaitBrewOff;
+                    break;
+                }
+                auto reading = Bookoo::read();
+                shot.checkTare(reading, millis());
+                if (shot.active) startExtractionCycle();
+                else if (!shot.taring) brewcounter = kWaitBrewOff;
+                break;
+            }
 
             case kPreinfusion:  // preinfusioon
                 debugPrintln("Preinfusion");
@@ -246,13 +287,14 @@ void brew() {
                 break;
 
             case kWaitPreinfusion:  // waiting time preinfusion
-                if (timeBrewed > (preinfusion * 1000)) {
-                    brewcounter = kPreinfusionPause;
+                if (timeBrewed >= shot.infusion) {
+                    brewcounter = shot.pause ? kPreinfusionPause : kBrewRunning;
                 }
 
                 break;
 
             case kPreinfusionPause:  // preinfusion pause
+                shot.status = "Preinfusion pause";
                 debugPrintln("Preinfusion pause");
                 digitalWrite(PIN_VALVE, relayON);
                 digitalWrite(PIN_PUMP, relayOFF);
@@ -261,7 +303,7 @@ void brew() {
                 break;
 
             case kWaitPreinfusionPause:  // waiting time preinfusion pause
-                if (timeBrewed > ((preinfusion * 1000) + (preinfusionpause * 1000))) {
+                if (timeBrewed >= shot.infusion + shot.pause) {
                     brewcounter = kBrewRunning;
                 }
 
@@ -271,29 +313,28 @@ void brew() {
                 debugPrintln("Brew started");
                 digitalWrite(PIN_VALVE, relayON);
                 digitalWrite(PIN_PUMP, relayON);
+                shot.startTimer(millis());
+                if (shot.target) Bookoo::timer(true);
                 brewcounter = kWaitBrew;
-
                 break;
 
-            case kWaitBrew:  // waiting time brew
-                lastbrewTime = timeBrewed;
-
-                if (timeBrewed > totalBrewTime) {
-                    brewcounter = kBrewFinished;
-                }
-
-                break;
-
-            case kBrewFinished:  // brew finished
-                debugPrintln("Brew stopped");
-                digitalWrite(PIN_VALVE, relayOFF);
-                digitalWrite(PIN_PUMP, relayOFF);
-                brewcounter = kWaitBrewOff;
-                timeBrewed = 0;
-
+            case kWaitBrew:
+                // The stop checks above run in every phase, including preinfusion.
                 break;
 
             case kWaitBrewOff:  // waiting for brewswitch off position
+                // Do not mistake contact bounce for an intentional retry.
+                if (shot.retry) {
+                    if (brewswitch != LOW || waterswitch != LOW) {
+                        shot.released = false;
+                        break;
+                    }
+                    if (!shot.released) {
+                        shot.released = true;
+                        shot.releasedAt = currentMillistemp;
+                    }
+                    if (currentMillistemp - shot.releasedAt < 80) break;
+                }
                 if (brewswitch == LOW && waterswitch == LOW) {
                     digitalWrite(PIN_VALVE, relayOFF);
                     digitalWrite(PIN_PUMP, relayOFF);
